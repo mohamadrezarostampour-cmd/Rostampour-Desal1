@@ -78,6 +78,16 @@ window.PLANT_SPECS.desal = {
     roGroup(1), roGroup(2), roGroup(3), roGroup(4), roGroup(5),
     qgroup('o', 'نقطه ۶ — بعد از کلر نهایی و بستر آهک (خروجی کارخانه)', 'Point 6 — After chlorine & lime dosing (plant output)', 'o', ['ph', 'ec', 'tds', 'th', 'ntu', 'cl'], {
       ph: 'تنظیم‌شده با آهک', th: 'بازیابی سختی جهت تعادل آب', cl: 'تزریق جهت ضدعفونی' }),
+    /* ---- v9: پمپ‌ها و شرایط خوراک — اختیاری، روزی یک‌بار (برای PFD زنده و شاخص‌های RO) ---- */
+    (function () {
+      const ps = [], ch = [];
+      for (let i = 1; i <= 5; i++) ps.push(P('hpA' + i, 'جریان موتور پمپ فشار قوی ' + i, 'HP pump ' + i + ' motor current', 'A', 'avg', { dec: 0, min: 0 }), P('hpP' + i, 'فشار تخلیه پمپ فشار قوی ' + i, 'HP pump ' + i + ' discharge pressure', 'bar', 'avg', { dec: 1, min: 0 }));
+      for (let i = 1; i <= 2; i++) ps.push(P('fdA' + i, 'جریان موتور پمپ خوراک ' + i, 'Feed pump ' + i + ' motor current', 'A', 'avg', { dec: 0, min: 0, note: 'اگر پمپ رزرو است ثبت نکنید' }), P('fdP' + i, 'فشار تخلیه پمپ خوراک ' + i, 'Feed pump ' + i + ' discharge pressure', 'bar', 'avg', { dec: 2, min: 0 }));
+      ps.push(P('sdi', 'SDI خوراک RO', 'RO feed SDI', '', 'avg', { dec: 1, min: 0, note: 'پس از کارتریج‌ها' }),
+        P('asDose', 'دوز ضدرسوب', 'Antiscalant dose', 'mg/L', 'avg', { dec: 1, min: 0 }), P('smbsDose', 'دوز SMBS', 'SMBS dose', 'mg/L', 'avg', { dec: 1, min: 0 }), P('clDose', 'دوز کلر اولیه', 'Primary chlorine dose', 'mg/L', 'avg', { dec: 1, min: 0 }));
+      ch.push({ title: { fa: 'جریان موتور پمپ‌های فشار قوی', en: 'HP pump motor current' }, series: [1, 2, 3, 4, 5].map(i => 'hpA' + i), zero: false }, { title: { fa: 'فشار تخلیه پمپ‌های فشار قوی', en: 'HP pump discharge pressure' }, series: [1, 2, 3, 4, 5].map(i => 'hpP' + i), zero: false });
+      return { id: 'pmp', fa: 'پمپ‌ها و شرایط خوراک (اختیاری — برای PFD زنده)', en: 'Pumps & feed conditions (optional — for the live PFD)', params: ps, charts: ch };
+    })(),
     /* ---- عملکرد کارتریج و RO — اختیاری، روزی یک‌بار، بدون حد پیش‌فرض (ورودی تحلیل «سلامت RO و کارتریج») ---- */
     { id: 'perf', fa: 'عملکرد کارتریج و RO (اختیاری — برای تحلیل سلامت)', en: 'Cartridge & RO performance (optional — for health analysis)',
       params: [

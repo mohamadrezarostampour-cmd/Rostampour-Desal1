@@ -351,6 +351,7 @@ export function startPlant(spec) {
         .rc-item{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--panel-2)}.rc-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.rc-l{margin:8px 0 0;padding-inline-start:22px;font-size:13px;line-height:1.8}.rc-l li.hot{font-weight:700}.rc-ev{font-size:12px;font-weight:500;color:var(--accent-2)}</style>
       <div class="card" style="padding:12px"><div id="simBar"></div><div id="pfdMount"></div><div id="replayBar"></div></div>
       <div id="simPanel"></div>
+      <div id="boardPanel"></div>
       <div id="livePanel"></div>
       <div id="rootPanel"></div>
       <div id="healthMini"></div>`;
@@ -550,14 +551,127 @@ export function startPlant(spec) {
       ${rec ? `<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">${spec.dashParams.map(k => { const p = PBY[k]; const v = (rec.values || {})[k]; return `<div style="border:1px solid var(--border);border-radius:10px;padding:9px 12px;background:var(--panel-2);"><div style="font-size:11px;color:var(--text-muted)">${esc(lab(p))}</div><div style="font-family:var(--mono);font-size:17px;font-weight:800;color:var(--accent-2)">${v == null || v === '' ? '—' : fmtP(p, Number(v))} <small style="font-size:10px;color:var(--text-dim);font-weight:500">${esc(unitOf(p))}</small></div></div>`; }).join('')}</div>` : `<div class="empty"><h4>${L('هنوز داده‌ای ثبت نشده است', 'No data recorded yet')}</h4></div>`}`;
   }
 
+
+  /* =====================================================================
+     v9 — live PFD board: equipment cards, RO trains, KPIs, stream table
+     (everything is read from the daily records already entered; nothing is invented)
+     ===================================================================== */
+  function prevBefore(k, date) {
+    const rows = [...S.daily].sort((a, b) => (b.date || b.id).localeCompare(a.date || a.id));
+    for (const r of rows) { const d = r.date || r.id; if (d >= date) continue; const v = (r.values || {})[k]; if (v !== null && v !== undefined && v !== '' && !isNaN(Number(v))) return Number(v); }
+    return null;
+  }
+  function pv(k) {            // { v, date, prev, ser, st, p }
+    const asOf = asOfNow(), end = asOf || todayISO(), l = latestAt(k, asOf); if (!l) return null;
+    return { k, v: l.v, date: l.date, prev: prevBefore(k, l.date), ser: series7(k, end), st: HL.status(l.v, limOf(k)), p: PBY[k] };
+  }
+  const nv = (k) => { const x = pv(k); return x ? x.v : null; };
+  const avgOf = (arr) => { const a = arr.filter(x => x != null && isFinite(x)); return a.length ? a.reduce((p, c) => p + c, 0) / a.length : null; };
+  const sumOf = (arr) => { const a = arr.filter(x => x != null && isFinite(x)); return a.length ? a.reduce((p, c) => p + c, 0) : null; };
+  const f1 = (v, d) => v == null ? '—' : D(Number(v).toLocaleString('en-US', { maximumFractionDigits: d == null ? 1 : d }).replace(/,/g, isFa() ? '٬' : ','));
+  const worstOf = (sts) => HL.worst(sts.filter(Boolean));
+  const dlt = (x, d) => { if (!x || x.prev == null) return ''; const dv = x.v - x.prev; if (Math.abs(dv) < Math.pow(10, -(d == null ? 1 : d)) / 2) return '＝'; return (dv > 0 ? '▲ ' : '▼ ') + f1(Math.abs(dv), d == null ? 1 : d); };
+  const V_PF = 0.88, V_VOLT = 400;                       /* assumptions for approximate motor power (shown to the user) */
+  function boardData() {
+    const B = { tr: {}, kpi: {} };
+    const rec = [], rej = [], dp = [], pq = [], hpk = [];
+    const cT = nv('cTds');
+    for (let i = 1; i <= 5; i++) {
+      const hpA = pv('hpA' + i), hpP = pv('hpP' + i), fP = pv('m' + i + 'FeedP') || null, cP = pv('m' + i + 'ConcP') || null, q = pv('m' + i + 'PermQ'), r = pv('m' + i + 'Rec'), tds = pv('m' + i + 'Tds');
+      const rj = (cT > 0 && tds) ? (cT - tds.v) / cT * 100 : null;
+      const dP = (fP && cP) ? fP.v - cP.v : null;
+      const kw = hpA ? Math.sqrt(3) * V_VOLT * hpA.v * V_PF / 1000 : null;
+      B.tr[i] = { hpA, hpP, fP, cP, q, r, tds, rj, dP, kw, st: worstOf([hpA && hpA.st, hpP && hpP.st, fP && fP.st, cP && cP.st, q && q.st, r && r.st, tds && tds.st]) };
+      rec.push(r && r.v); rej.push(rj); dp.push(dP); pq.push(q && q.v); hpk.push(kw);
+    }
+    const fd = [1, 2].map(i => ({ a: pv('fdA' + i), p: pv('fdP' + i) }));
+    const fdKw = sumOf(fd.map(x => x.a ? Math.sqrt(3) * V_VOLT * x.a.v * V_PF / 1000 : null));
+    const Qp = sumOf(pq), recAvg = avgOf(rec) != null ? avgOf(rec) : nv('rec');
+    const Qf = (Qp != null && recAvg > 0) ? Qp / (recAvg / 100) : null, Qb = (Qf != null && Qp != null) ? Qf - Qp : null;
+    const mT = nv('mTds'), brineT = (Qf != null && Qb > 0 && cT != null && mT != null) ? (cT * Qf - mT * Qp) / Qb : null;
+    const kwHP = sumOf(hpk);
+    B.k = { Qp, Qf, Qb, recAvg, rejAvg: avgOf(rej) != null ? avgOf(rej) : (cT > 0 && mT != null ? (cT - mT) / cT * 100 : null), dpAvg: avgOf(dp), kwHP, fdKw, brineT,
+      sec: (Qp > 0 && kwHP != null) ? (kwHP + (fdKw || 0)) / Qp : null,
+      hpP: avgOf([1, 2, 3, 4, 5].map(i => nv('hpP' + i))), fdP: avgOf(fd.map(x => x.p && x.p.v)), concP: avgOf([1, 2, 3, 4, 5].map(i => nv('m' + i + 'ConcP'))), temp: nv('roTemp'), perm30: null };
+    const end = asOfNow() || todayISO(), now = sumOf([1, 2, 3, 4, 5].map(i => nv('m' + i + 'PermQ')));
+    const old = sumOf([1, 2, 3, 4, 5].map(i => { const l = latestAt('m' + i + 'PermQ', addDays(end, -30)); return l ? l.v : null; }));
+    B.k.perm30 = (now != null && old > 0) ? (now - old) / old * 100 : null;
+    B.fd = fd; return B;
+  }
+  /* strings for the pills drawn on the PFD */
+  function pfdOverlay(B) {
+    const tr = {}, hasTime = (x) => x ? ' — ' + jStr(x.date) : '';
+    for (let i = 1; i <= 5; i++) {
+      const t = B.tr[i], hp = (t.hpP || t.hpA) ? ((t.hpP ? f1(t.hpP.v, 0) + ' bar' : '') + (t.hpP && t.hpA ? ' · ' : '') + (t.hpA ? f1(t.hpA.v, 0) + ' A' : '')) : '';
+      const ro = (t.fP || t.q || t.r) ? [t.fP ? f1(t.fP.v, 1) + ' bar' : null, t.q ? f1(t.q.v, 0) + ' m³/h' : null, t.r ? f1(t.r.v, 1) + '%' : null].filter(Boolean).join(' · ') : '';
+      tr[i] = { hp: hp ? hp : '', ro, hpSt: worstOf([t.hpA && t.hpA.st, t.hpP && t.hpP.st]) || 'none', roSt: worstOf([t.fP && t.fP.st, t.q && t.q.st, t.r && t.r.st, t.tds && t.tds.st]) || 'none', tip: 'RO-70' + i + hasTime(t.q || t.r || t.fP) };
+    }
+    const tk = {}, raw = pv('tkRaw'), pr = pv('tkProd'), tt = pv('roTemp'), mT = pv('mTds'), oP = pv('oPh');
+    if (raw || tt) tk.raw = { t: [raw ? f1(raw.v, 0) + ' m³' : null, tt ? f1(tt.v, 1) + ' °C' : null].filter(Boolean).join(' · '), st: worstOf([raw && raw.st, tt && tt.st]) || 'none', tip: 'T-301' };
+    if (pr || oP) tk.prod = { t: [pr ? f1(pr.v, 0) + ' m³' : null, oP ? 'pH ' + f1(oP.v, 1) : null].filter(Boolean).join(' · '), st: worstOf([pr && pr.st, oP && oP.st]) || 'none', tip: 'T-901' };
+    return { tr, tk };
+  }
+  const spk = (x, w, h) => { if (!x || !x.ser || x.ser.filter(v => v != null).length < 2) return ''; const sp = HL.spark(x.ser, w || 90, h || 16); return sp && sp.d ? `<svg width="${w || 90}" height="${h || 16}" viewBox="0 0 ${w || 90} ${h || 16}" style="display:block"><path d="${sp.d}" fill="none" stroke="var(--mc,#1565c0)" stroke-width="1.6"/></svg>` : ''; };
+  function boardHTML(B) {
+    const k = B.k, C = SCOLR;
+    const row = (label, x, d, unit) => x ? `<div class="bd-r"><span>${esc(label)}</span><b dir="ltr">${f1(x.v, d)} ${unit || ''}</b><i class="${x.st}">${dlt(x, d)}</i></div>` : `<div class="bd-r"><span>${esc(label)}</span><b>—</b><i></i></div>`;
+    const rowv = (label, v, d, unit) => `<div class="bd-r"><span>${esc(label)}</span><b dir="ltr">${v == null ? '—' : f1(v, d) + ' ' + (unit || '')}</b><i></i></div>`;
+    const card = (tag, title, rows, xs, stage) => { const st = worstOf(xs.map(x => x && x.st)) || 'none', main = xs.find(x => x && x.ser && x.ser.filter(v => v != null).length > 1); return `<div class="bd-c hot" data-stage="${stage}" style="border-top:4px solid ${C[st] || C.none}"><div class="bd-h"><b>${esc(title)}</b><span>${esc(tag)}</span></div>${rows}${main ? `<div class="bd-s">${spk(main, 150, 18)}</div>` : ''}</div>`; };
+    const cfg = plantCfg(), act = cfg.wells.filter(Boolean).length;
+    const cards = [
+      card('P-101', L('چاه‌ها', 'Wells'), rowv(L('چاه فعال', 'Active wells'), act, 0, '/ 11') + row(L('TDS آب خام', 'Raw TDS'), pv('rTds'), 0, 'ppm') + row('EC', pv('rEc'), 0, 'µS/cm'), [pv('rTds'), pv('rEc')], 'wells'),
+      card('F-201…206', L('فیلترهای شنی', 'Sand filters'), row(L('NTU ورودی', 'NTU in'), pv('rNtu'), 2, 'NTU') + row(L('NTU خروجی', 'NTU out'), pv('fNtu'), 2, 'NTU') + row(L('سختی', 'Hardness'), pv('fTh'), 0, 'ppm'), [pv('rNtu'), pv('fNtu')], 'filt'),
+      card('T-301', L('مخزن آب خام', 'Raw tank'), row(L('تراز', 'Level'), pv('tkRaw'), 0, 'm³') + row(L('دما', 'Temp'), pv('roTemp'), 1, '°C') + row('pH', pv('fPh'), 2, ''), [pv('tkRaw'), pv('roTemp'), pv('fPh')], 'rawtank'),
+      card('P-401 A/B', L('پمپ‌های خوراک', 'Feed pumps'), row(L('جریان A', 'Current A'), pv('fdA1'), 0, 'A') + row(L('جریان B', 'Current B'), pv('fdA2'), 0, 'A') + row(L('فشار تخلیه', 'Discharge'), pv('fdP1') || pv('fdP2'), 2, 'bar'), [pv('fdA1'), pv('fdA2'), pv('fdP1'), pv('fdP2')], 'feedp'),
+      card('TK-110…150', L('تزریق مواد', 'Chemical dosing'), row(L('ضدرسوب', 'Antiscalant'), pv('asDose'), 1, 'mg/L') + row('SMBS', pv('smbsDose'), 1, 'mg/L') + row(L('کلر اولیه', 'Chlorine'), pv('clDose'), 1, 'mg/L'), [pv('asDose'), pv('smbsDose'), pv('clDose')], 'acid'),
+      card('CF-501…505', L('کارتریج فیلترها', 'Cartridge filters'), row('ΔP', pv('cartDp'), 2, 'bar') + row('SDI', pv('sdi'), 1, '') + row('NTU', pv('cNtu'), 2, 'NTU'), [pv('cartDp'), pv('sdi'), pv('cNtu')], 'cart'),
+      card('T-901', L('مخزن آب تولیدی', 'Product tank'), row(L('تراز', 'Level'), pv('tkProd'), 0, 'm³') + row(L('تولید روزانه', 'Daily output'), pv('prod'), 0, 'm³') + row('pH', pv('oPh'), 2, ''), [pv('tkProd'), pv('prod'), pv('oPh')], 'prodtank'),
+      card('P-1001…1003', L('خروجی کارخانه', 'Plant output'), row('TDS', pv('oTds'), 0, 'ppm') + row(L('کلر آزاد', 'Free Cl'), pv('oCl'), 2, 'ppm') + row('NTU', pv('oNtu'), 2, 'NTU'), [pv('oTds'), pv('oCl'), pv('oNtu')], 'dist')
+    ].join('');
+    const trs = [1, 2, 3, 4, 5].map(i => { const t = B.tr[i]; const c = (x, d) => x ? `<td dir="ltr" class="${x.st}">${f1(x.v, d)}</td>` : '<td>—</td>'; const cv = (v, d) => v == null ? '<td>—</td>' : `<td dir="ltr">${f1(v, d)}</td>`;
+      return `<tr class="hot" data-stage="ro" data-focus="r${i}"><td><b>RO-70${i}</b><div style="font-size:10px;color:var(--text-dim)">P-60${i}</div></td><td style="border-inline-start:4px solid ${C[t.st] || C.none}"></td>${c(t.hpA, 0)}${c(t.hpP, 1)}${c(t.fP, 1)}${c(t.cP, 1)}${cv(t.dP, 1)}${c(t.q, 1)}${c(t.r, 1)}${c(t.tds, 0)}${cv(t.rj, 2)}</tr>`; }).join('');
+    const kc = (lab, v, sub, st) => `<div class="bd-k" style="border-inline-start:5px solid ${C[st] || C.ok}"><span>${esc(lab)}</span><b dir="ltr">${v}</b><small>${esc(sub || '')}</small></div>`;
+    const rl = limOf('rec'), kpis = [
+      kc(L('ریکاوری کل', 'Total recovery'), k.recAvg == null ? '—' : f1(k.recAvg, 1) + ' %', L('طراحی ۴۰ تا ۴۵٪', 'design 40–45 %'), HL.status(k.recAvg, rl) === 'none' ? 'ok' : HL.status(k.recAvg, rl)),
+      kc(L('دفع نمک', 'Salt rejection'), k.rejAvg == null ? '—' : f1(k.rejAvg, 2) + ' %', L('TDS نقطه ۴ ← ۵', 'TDS point 4 → 5'), 'ok'),
+      kc(L('دبی پرمیت (مجموع)', 'Permeate flow (total)'), k.Qp == null ? '—' : f1(k.Qp, 0) + ' m³/h', k.perm30 == null ? L('روند ۳۰ روز: داده کافی نیست', '30-day trend: not enough data') : L('نسبت به ۳۰ روز پیش ', 'vs 30 days ago ') + (k.perm30 > 0 ? '▲ ' : '▼ ') + f1(Math.abs(k.perm30), 1) + '%', k.perm30 != null && k.perm30 < -5 ? 'warn' : 'ok'),
+      kc(L('ΔP غشاها (متوسط)', 'Membrane ΔP (avg)'), k.dpAvg == null ? '—' : f1(k.dpAvg, 2) + ' bar', L('فشار خوراک − کنسانتره', 'feed − concentrate'), k.dpAvg != null && k.dpAvg > 3 ? 'warn' : 'ok'),
+      kc(L('مصرف انرژی ویژه (تقریبی)', 'Specific energy (approx.)'), k.sec == null ? '—' : f1(k.sec, 2) + ' kWh/m³', L('از جریان موتور، ۴۰۰ ولت، cosφ=۰٫۸۸؛ بدون کسر پلتون', 'from motor current, 400 V, pf 0.88; Pelton not deducted'), 'ok'),
+      kc(L('فشار پمپ فشار قوی (متوسط)', 'HP discharge (avg)'), k.hpP == null ? '—' : f1(k.hpP, 1) + ' bar', k.concP == null ? '' : L('کنسانتره ', 'concentrate ') + f1(k.concP, 1) + ' bar', 'ok')].join('');
+    const sr = (no, fa, en, q, p, t, tem, x) => `<tr><td><span class="bd-sn">${no}</span></td><td>${esc(isFa() ? fa : en)}</td><td dir="ltr">${q == null ? '—' : (q.est ? '≈ ' : '') + f1(q.v, 0)}</td><td dir="ltr">${p == null ? '—' : f1(p, 1)}</td><td dir="ltr" class="${x ? x.st : ''}">${t == null ? '—' : f1(t, 0)}</td><td dir="ltr">${tem == null ? '—' : f1(tem, 1)}</td><td dir="ltr">${x ? dlt(x, 0) : ''}</td></tr>`;
+    const est = (v) => v == null ? null : { v, est: true };
+    const T0 = k.temp, streams = [
+      sr('1', 'آب خام چاه‌ها (نقطه ۱)', 'Raw well water (point 1)', null, null, nv('rTds'), T0, pv('rTds')),
+      sr('2', 'پس از فیلتراسیون و اسید (نقطه ۲)', 'After filtration & acid (point 2)', null, null, nv('fTds'), T0, pv('fTds')),
+      sr('3', 'پس از SMBS (نقطه ۳)', 'After SMBS (point 3)', null, k.fdP, nv('sTds'), T0, pv('sTds')),
+      sr('4', 'خوراک RO پس از کارتریج (نقطه ۴)', 'RO feed after cartridges (point 4)', est(k.Qf), k.fdP != null && nv('cartDp') != null ? k.fdP - nv('cartDp') : k.fdP, nv('cTds'), T0, pv('cTds')),
+      sr('HP', 'خروجی پمپ‌های فشار قوی', 'HP pump discharge', est(k.Qf), k.hpP, nv('cTds'), T0, null),
+      sr('5', 'پرمیت کل (نقطه ۵)', 'Total permeate (point 5)', k.Qp == null ? null : { v: k.Qp }, null, nv('mTds'), T0, pv('mTds')),
+      sr('B', 'برین (کنسانتره)', 'Brine (concentrate)', est(k.Qb), k.concP, k.brineT, T0, null),
+      sr('6', 'خروجی کارخانه (نقطه ۶)', 'Plant output (point 6)', pv('prod') ? est(pv('prod').v / 24) : null, null, nv('oTds'), null, pv('oTds'))].join('');
+    const H = (a, b) => `<th>${esc(isFa() ? a : b)}</th>`;
+    return `<style>.bd-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px}.bd-c{background:var(--panel-2);border:1px solid var(--border);border-radius:12px;padding:9px 12px;cursor:pointer}.bd-h{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px}.bd-h b{font-size:13.5px}.bd-h span{font-size:10.5px;color:var(--text-dim);direction:ltr}
+      .bd-r{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.75}.bd-r span{color:var(--text-muted);flex:1}.bd-r b{font-weight:700}.bd-r i{font-style:normal;font-size:10.5px;min-width:46px;text-align:end;color:var(--text-dim)}.bd-r i.bad{color:#d43439}.bd-r i.warn{color:#c47a00}.bd-s{margin-top:3px}
+      .bd-tb{width:100%;border-collapse:collapse;font-size:12.5px}.bd-tb th{font-size:11px;color:var(--text-muted);font-weight:700;padding:6px 7px;text-align:center;border-bottom:2px solid var(--border);white-space:nowrap}.bd-tb td{padding:6px 7px;text-align:center;border-bottom:1px solid var(--border)}.bd-tb td:first-child{text-align:start}.bd-tb td.bad{color:#d43439;font-weight:700}.bd-tb td.warn{color:#c47a00;font-weight:700}.bd-tb tr.hot{cursor:pointer}
+      .bd-kg{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}.bd-k{background:var(--panel-2);border:1px solid var(--border);border-radius:11px;padding:9px 12px;display:flex;flex-direction:column;gap:2px}.bd-k span{font-size:11.5px;color:var(--text-muted)}.bd-k b{font-size:19px}.bd-k small{font-size:10.5px;color:var(--text-dim)}.bd-sn{display:inline-block;min-width:26px;padding:1px 6px;border:1.5px solid var(--text);border-radius:8px;font-size:11px;font-weight:700;direction:ltr}.bd-w{overflow:auto}</style>
+      <div class="card" style="padding:12px;margin-top:12px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">${L('شاخص‌های محاسبه‌ای RO', 'Calculated RO indicators')}</div><div class="bd-kg">${kpis}</div></div>
+      <div class="card" style="padding:12px;margin-top:12px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">${L('وضعیت زندهٔ تجهیزات — آخرین ثبت‌ها', 'Live equipment status — latest records')}</div><div class="bd-g">${cards}</div></div>
+      <div class="card" style="padding:12px;margin-top:12px"><div style="font-weight:800;font-size:14px;margin-bottom:8px">${L('خط‌های RO و پمپ‌های فشار قوی', 'RO trains & HP pumps')}</div><div class="bd-w"><table class="bd-tb"><thead><tr>${H('خط', 'Train')}<th></th>${H('جریان پمپ (A)', 'Pump A')}${H('فشار پمپ (bar)', 'Pump bar')}${H('فشار خوراک RO', 'RO feed bar')}${H('فشار کنسانتره', 'Conc. bar')}${H('ΔP غشا', 'ΔP')}${H('دبی پرمیت m³/h', 'Permeate m³/h')}${H('ریکاوری %', 'Rec. %')}${H('TDS پرمیت', 'Perm. TDS')}${H('دفع نمک %', 'Rejection %')}</tr></thead><tbody>${trs}</tbody></table></div></div>
+      <div class="card" style="padding:12px;margin-top:12px"><div style="font-weight:800;font-size:14px;margin-bottom:2px">${L('جدول جریان‌ها (Stream Table)', 'Stream table')}</div><div style="font-size:11px;color:var(--text-dim);margin-bottom:8px">${L('مقادیر ثبت‌شده؛ ردیف‌های دارای ≈ از موازنهٔ جرم و ریکاوری محاسبه شده‌اند (دبی خوراک = دبی پرمیت ÷ ریکاوری). دبی خروجی کارخانه = تولید روزانه ÷ ۲۴.', 'Recorded values; rows marked ≈ come from mass balance (feed = permeate ÷ recovery). Plant output flow = daily production ÷ 24.')}</div><div class="bd-w"><table class="bd-tb"><thead><tr>${H('جریان', 'No.')}${H('شرح', 'Description')}${H('دبی m³/h', 'Flow m³/h')}${H('فشار bar', 'Pressure bar')}${H('TDS ppm', 'TDS ppm')}${H('دما °C', 'Temp °C')}${H('تغییر نسبت به ثبت قبلی', 'Change vs previous')}</tr></thead><tbody>${streams}</tbody></table></div></div>`;
+  }
+  function drawBoard() {
+    const el = document.getElementById('boardPanel'); if (!el) return;
+    try { const B = boardData(); el.innerHTML = boardHTML(B); el.querySelectorAll('[data-stage]').forEach(x => x.onclick = () => openStage(x.dataset.stage, x.dataset.focus || '')); } catch (e) { console.warn('board', e); el.innerHTML = ''; }
+  }
+
   function drawMainPfd() {
     const m = document.getElementById('pfdMount'); if (!m) return;
     const asOf = asOfNow(), v = {}; ['tkRaw', 'tkProd', 'rec'].forEach(k => { const l = latestAt(k, asOf); if (l) v[k] = l.v; });
-    const sim = UI.sim, eh = eqHealth(asOf), lv = livePoints(), live = {}; for (let n = 1; n <= 6; n++) live[n] = { status: lv[n].status, text: D(lv[n].text), spark: lv[n].spark, tip: lv[n].tip };
-    SP.renderMain(m, { fa: isFa(), cfg: plantCfg(), openValve: (id) => specModal(window.SWRO_SPEC && SWRO_SPEC.forValve(id)), openPipe: (k) => specModal(window.SWRO_SPEC && SWRO_SPEC.forPipe(k)), bad: badStages(asOf), v, sim, live, eq: eh.el, eqStage: eh.stage, open: (id, f) => openStage(id, f), openEl,
+    const sim = UI.sim, eh = eqHealth(asOf), lv = livePoints(), live = {}, ov = (() => { try { return pfdOverlay(boardData()); } catch (e) { console.warn('overlay', e); return {}; } })(); for (let n = 1; n <= 6; n++) live[n] = { status: lv[n].status, text: D(lv[n].text), spark: lv[n].spark, tip: lv[n].tip };
+    SP.renderMain(m, { fa: isFa(), cfg: plantCfg(), openValve: (id) => specModal(window.SWRO_SPEC && SWRO_SPEC.forValve(id)), openPipe: (k) => specModal(window.SWRO_SPEC && SWRO_SPEC.forPipe(k)), bad: badStages(asOf), v, sim, live, tr: ov.tr, tk: ov.tk, eq: eh.el, eqStage: eh.stage, open: (id, f) => openStage(id, f), openEl,
       toggle: (id) => { if (sim.off.has(id)) sim.off.delete(id); else sim.off.add(id); drawMainPfd(); },
       hint: () => toast(L('برای باز/بسته کردن شیرها و خارج‌کردن تجهیز، «حالت شبیه‌سازی» را روشن کنید', 'Turn on simulation mode to open / close valves and take equipment out of service')) });
-    drawSim();
+    drawSim(); drawBoard();
   }
   function drawSim() {
     const bar = document.getElementById('simBar'), pn = document.getElementById('simPanel'); if (!bar) return;
@@ -1917,5 +2031,6 @@ export function startPlant(spec) {
       if (!S.ready) { S.ready = true; spec.groups.forEach(g => { }); if (!UI.an.scope) UI.an.scope = spec.groups[0].id; shell(); attach(); renderCurrent(); try { parent.postMessage({ rostampourReady: spec.id }, '*'); } catch (e) { } }
     } else { S.ready = false; unsubs.forEach(u => { try { u(); } catch (e) { } }); unsubs = []; noAuth(); }
   });
-  noAuth();
+  root.innerHTML = '<div id="bootLoad" style="display:flex"><i></i></div>';
+  setTimeout(() => { if (!S.ready && root.querySelector('#bootLoad')) noAuth(); }, 9000);
 }

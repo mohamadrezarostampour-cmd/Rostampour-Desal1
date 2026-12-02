@@ -134,7 +134,8 @@
   }
   /* PL(points, kind[, arrow[, noHit]]) — kind: f feed · p product · c chemical · b brine · a air. Classified pipes get a transparent hit-line and data-pipe. */
   const PL = (pts, kind, arrow, noHit) => {
-    const col = PCOL[kind], st = kind === 'c' ? 'stroke-dasharray="7 5"' : kind === 'a' ? 'stroke-dasharray="3 5"' : kind === 'b' ? '' : 'class="flow"', w = kind === 'b' ? 4.5 : kind === 'a' ? 3.5 : 3;
+    const hpl = kind === 'f' && pts.length === 2 && pts[0][0] === 708 && pts[1][0] === 780;   /* v9: high-pressure line */
+    const col = hpl ? '#0b3d91' : PCOL[kind], st = kind === 'c' ? 'stroke-dasharray="7 5"' : kind === 'a' ? 'stroke-dasharray="3 5"' : kind === 'b' ? '' : 'class="flow"', w = hpl ? 5.5 : kind === 'b' ? 4.5 : kind === 'a' ? 3.5 : 3;
     const P = pts.map(q => q.join(',')).join(' '), line = `<polyline points="${P}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" ${st} ${arrow ? `marker-end="url(#a${kind})"` : ''}/>`;
     const key = noHit ? null : pipeKey(kind, pts);
     return key ? `<g class="pipe" data-pipe="${key}"><polyline points="${P}" fill="none" stroke="transparent" stroke-width="16" stroke-linejoin="round" pointer-events="stroke"/>${line}</g>` : line;
@@ -191,7 +192,7 @@
     s += HOT('rawtank', '', Lb('مخزن آب خام', 'Raw water tank'), `<rect x="40" y="40" width="280" height="130" rx="10" fill="${C.tank}" stroke="${C.tankS}" stroke-width="3"/><path d="M46 90 q35 -8 70 0 t70 0 t70 0 t54 0" fill="none" stroke="#fff" opacity=".6" stroke-width="2"/>` + T(180, 112, Lb('مخزن آب خام', 'Raw water tank'), { s: 22 }) + (val('tkRaw', 'm³') ? T(180, 142, Lb('تراز: ', 'Level: ') + val('tkRaw', 'm³'), { s: 13, w: 600 }) : ''), 'raw');
     s += PL([[320, 105], [370, 105]], 'f') + V(345, 105, 'raw.out') + PL([[370, 70], [370, 140]], 'f') + PL([[370, 70], [470, 70]], 'f') + PL([[370, 140], [470, 140]], 'f') + PL([[470, 70], [470, 140]], 'f') + PL([[470, 105], [520, 105], [520, 600]], 'f');
     [[70, 1], [140, 2]].forEach(([y, i]) => { s += V(388, y, 'feed' + i + '.in') + V(453, y, 'feed' + i + '.out') + HOT('feedp', 'p' + i, Lb('پمپ خوراک ', 'Feed pump ') + n(i), pumpG(420, y), 'feed' + i); });
-    s += T(420, 182, Lb('پمپ‌های خوراک (۲ عدد)', 'Feed pumps (2)'), { s: 11, c: C.mute, w: 400 });
+    s += T(420, 182, Lb('پمپ‌های خوراک P-401 A/B', 'Feed pumps P-401 A/B'), { s: 11, c: C.mute, w: 400 });
     /* acid + SMBS */
     s += HOT('acid', '', Lb('تزریق اسید', 'Acid dosing'), circ(610, 96, 30, Lb('اسید', 'Acid'), 15), 'acid') + PL([[610, 126], [610, 166], [324, 166]], 'c', true) + V(610, 138, 'acid.v', true) + T(694, 128, Lb('اسید ← مخزن آب خام', 'Acid → raw tank'), { s: 11, c: C.chem });
     s += HOT('smbs', '', Lb('تزریق SMBS', 'SMBS dosing'), circ(780, 100, 36, 'SMBS', 17), 'smbs') + PL([[780, 136], [780, 195], [522, 195]], 'c', true) + V(780, 166, 'smbs.v', true) + T(660, 187, Lb('تزریق متابی‌سولفیت (SMBS)', 'SMBS dosing'), { s: 12, c: C.chem });
@@ -200,13 +201,13 @@
     for (let i = 1; i <= 5; i++) {
       const y = 240 + (i - 1) * 90;
       s += PL([[520, y], [556, y]], 'f', true) + V(538, y, 'cart' + i + '.in');
-      s += HOT('cart', 'c' + i, Lb('کارتریج فیلتر ', 'Cartridge filter ') + n(i), circ(580, y, 23, n(i), 19) + T(580, y - 32, Lb('کارتریج ', 'Cartridge ') + n(i), { s: 11 }), 'cart' + i);
+      s += HOT('cart', 'c' + i, Lb('کارتریج فیلتر ', 'Cartridge filter ') + n(i), circ(580, y, 23, n(i), 19) + T(580, y - 32, 'CF-50' + i, { s: 11 }), 'cart' + i);
       s += PL([[604, y], [672, y]], 'f', true) + diamond(623, y, 4, fa) + V(647, y, 'cart' + i + '.out') + V(664, y, 'hp' + i + '.in');
-      s += HOT('hp', 'h' + i, Lb('پمپ فشار قوی ', 'HP pump ') + n(i), pumpG(690, y) + T(690, y + 34, Lb('پمپ ', 'Pump ') + n(i), { s: 12 }), 'hp' + i);
+      s += HOT('hp', 'h' + i, Lb('پمپ فشار قوی ', 'HP pump ') + n(i), pumpG(690, y) + T(690, y + 34, 'P-60' + i, { s: 12 }), 'hp' + i);
       s += PL([[708, y], [780, y]], 'f', true) + V(735, y, 'hp' + i + '.out');
       let ro = `<rect x="782" y="${y - 24}" width="210" height="48" rx="4" fill="${C.vess}" stroke="${C.tankS}" stroke-width="3"/>`;
       for (let j = 1; j < 4; j++) ro += `<line x1="784" x2="990" y1="${y - 24 + j * 12}" y2="${y - 24 + j * 12}" stroke="${C.tankS}" stroke-width="1.3"/>`;
-      s += HOT('ro', 'r' + i, 'RO ' + n(i), ro + T(887, y - 30, 'RO' + n(i), { s: 16 }), 'ro' + i);
+      s += HOT('ro', 'r' + i, 'RO ' + n(i), ro + T(887, y - 30, 'RO-70' + i, { s: 15 }), 'ro' + i);
       s += PL([[992, y], [1050, y]], 'p');
     }
     if (val('rec', '%', 1)) s += T(887, 190, Lb('ریکاوری: ', 'Recovery: ') + val('rec', '%', 1), { s: 12, w: 600 });
@@ -228,12 +229,12 @@
       const y = 240 + (i - 1) * 90, ty = y + 45;
       s += PL([[960, y + 24], [960, ty - 13]], 'b');
       s += `<g class="hot" data-stage="ro" data-focus="r${i}" data-el="turb${i}"><title>${Lb('توربین پلتون ', 'Pelton turbine ')}${n(i)}</title><circle cx="960" cy="${ty}" r="13" fill="#fbbf24" stroke="#b45309" stroke-width="2.5"/><path d="M952,${ty} l8,-9 l8,9 l-8,9z" fill="#fff" stroke="#b45309" stroke-width="1.2"/></g>`;
-      s += PL([[973, ty], [1020, ty]], 'b') + T(1000, ty - 6, Lb('پلتون ', 'T') + n(i), { s: 9.5, c: '#7c5a00', w: 600 });
+      s += PL([[973, ty], [1020, ty]], 'b') + T(1000, ty - 6, 'T-80' + i, { s: 9.5, c: '#7c5a00', w: 600 });
       /* per-RO permeate sampling / data tag */
       s += `<g class="hot samp" data-stage="ro" data-focus="pm${i}"><title>${esc(Lb('نمونه‌برداری و مشخصات خروجی RO ', 'Sampling & operating data of RO ') + n(i) + Lb(' (پرمیت)', ' (permeate)'))}</title><polygon points="1035,${y - 11} 1046,${y} 1035,${y + 11} 1024,${y}" fill="#fff2f7" stroke="#d6336c" stroke-width="2"/>${T(1035, y + 4, n(i), { s: 11, c: '#d6336c' })}</g>`;
     }
     s += PL([[1020, 285], [1020, 670], [940, 670]], 'b', true);
-    s += T(1006, 232, Lb('آب شور', 'Brine'), { s: 11, c: '#c2410c', a: 'end' });
+    s += T(1014, 258, Lb('آب شور', 'Brine'), { s: 11, c: '#c2410c', a: 'end' });
     s += `<rect x="800" y="652" width="132" height="38" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="2.5"/>` + T(866, 676, Lb('تخلیه به دریا', 'Reject to sea'), { s: 13 });
     s += T(880, 706, Lb('هر توربین روی محور پمپ فشار قوی همان RO (≈۲۲۰ کیلووات بازیابی)', 'Each turbine on its RO’s HP-pump shaft'), { s: 10, c: C.mute, w: 400 });
     /* reserve: lime-powder dosing + CO2 tank beside the product tank — switchable in Plant settings */
@@ -269,9 +270,32 @@
     s += `<polyline points="1155,1190 1121,1190" stroke="#475569" stroke-width="3.5" stroke-dasharray="3 5" fill="none"/>` + T(1113, 1194, Lb('هوای فشرده', 'Compressed air'), { a: fa ? 'start' : 'end', s: 12, w: 400 });
     s += `<circle cx="960" cy="1190" r="9" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>` + T(944, 1194, Lb('توربین پلتون', 'Pelton turbine'), { a: fa ? 'start' : 'end', s: 12, w: 400 });
     s += `<g opacity=".5"><circle cx="760" cy="1190" r="9" fill="#f5f5f4" stroke="#78716c" stroke-width="2" stroke-dasharray="3 2"/></g>` + T(744, 1194, Lb('واحد غیرفعال / رزرو', 'Inactive / reserve unit'), { a: fa ? 'start' : 'end', s: 12, w: 400 });
-    s += liveBadges(ctx);
+    s += liveBadges(ctx) + liveLayer(ctx);
     return s + '</svg>';
   }
+
+  /* ---------- v9: ISA instrument bubbles, equipment tags and live strips on the main PFD ---------- */
+  const bub9 = (x, y, a, nn, col) => `<g class="isa"><circle cx="${x}" cy="${y}" r="12" fill="#fff" stroke="${col || '#0b1d4a'}" stroke-width="1.5"/><line x1="${x - 12}" y1="${y}" x2="${x + 12}" y2="${y}" stroke="${col || '#0b1d4a'}" stroke-width="1"/><text x="${x}" y="${y - 2.5}" text-anchor="middle" font-size="7.6" font-weight="700" fill="${col || '#0b1d4a'}">${a}</text><text x="${x}" y="${y + 8.5}" text-anchor="middle" font-size="7.2" font-weight="600" fill="${col || '#0b1d4a'}">${nn}</text></g>`;
+  const pill9 = (x, y, w, txt, st, stage, focus, tip) => { const col = SCOL[st] || SCOL.none; return `<g class="livepill hot" data-stage="${stage}" ${focus ? `data-focus="${focus}"` : ''}><title>${esc(tip || '')}</title><rect x="${x}" y="${y}" width="${w}" height="16" rx="6" fill="#fff" stroke="${col}" stroke-width="1.6"/><rect x="${x}" y="${y}" width="4" height="16" rx="2" fill="${col}"/><text x="${x + w / 2 + 2}" y="${y + 11.5}" text-anchor="middle" direction="ltr" font-size="9.6" font-weight="700" fill="#0b1d4a">${esc(txt)}</text></g>`; };
+  function liveLayer(ctx) {
+    let s = '<g id="liveLayer9">';
+    for (let i = 1; i <= 5; i++) {
+      const y = 240 + (i - 1) * 90, t = ctx.tr && ctx.tr[i];
+      s += bub9(758, y - 21, 'PIT', '60' + i) + bub9(1010, y - 21, 'FIT', '70' + i);
+      if (t) {
+        if (t.hp) s += pill9(644, y + 41, 92, t.hp, t.hpSt, 'hp', 'h' + i, t.tip);
+        if (t.ro) s += pill9(786, y + 28, 156, t.ro, t.roSt, 'ro', 'r' + i, t.tip);
+      }
+    }
+    s += bub9(298, 62, 'LIT', '301') + T(62, 60, 'T-301', { a: 'start', s: 11, c: C.mute }) + bub9(1334, 546, 'LIT', '901') + T(1352, 660, 'T-901', { a: 'end', s: 11, c: C.mute });
+    s += bub9(520, 118, 'PIT', '401') + bub9(606, 273, 'PDIT', '501');
+    if (ctx.tk) {
+      if (ctx.tk.raw) s += pill9(48, 150, 196, ctx.tk.raw.t, ctx.tk.raw.st, 'rawtank', '', ctx.tk.raw.tip);
+      if (ctx.tk.prod) s += pill9(1140, 649, 160, ctx.tk.prod.t, ctx.tk.prod.st, 'prodtank', '', ctx.tk.prod.tip);
+    }
+    return s + '</g>';
+  }
+
   /* live value badge beside each sampling point: status colour + headline value + 7-day sparkline */
   const BADGE = { 1: [440, 679, 96], 2: [540, 156, 96], 3: [424, 208, 82], 4: [632, 199, 96], 5: [1056, 452, 80], 6: [1176, 158, 86] };
   const SCOL = { bad: '#d43439', warn: '#f5a524', ok: '#2fb36b', none: '#8a97a8' };
