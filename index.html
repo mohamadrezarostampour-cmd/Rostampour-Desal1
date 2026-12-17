@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-<meta name="theme-color" content="#0b2a43">
+<meta name="theme-color" content="#07120d">
+<script src="themes.js"></script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,6 +19,7 @@ if ('serviceWorker' in navigator) {
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <title>Rostampour SWRO NV | Desalination Plant 1</title>
+<link rel="stylesheet" href="themes.css">
 <script src="role.js"></script>
 <script src="report-kit.js"></script>
 <script src="plant-specs.js"></script>
@@ -277,7 +279,7 @@ if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=tr
     <div class="lsub" data-i18n="loginSub">سامانه کارخانه آب‌شیرین‌کن ۱ — Rostampour SWRO NV</div>
     <div class="login-tools">
       <button class="btn" id="loginLang" type="button">EN</button>
-      <button class="btn" id="loginTheme" type="button">🌓</button>
+      <button class="btn pal-btn" id="loginTheme" type="button"><span class="pal-dot"></span></button>
     </div>
     <div class="field"><label data-i18n="username">نام کاربری</label><input type="text" id="loginUser" autocomplete="username"></div>
     <div class="field"><label data-i18n="password">رمز عبور</label><input type="password" id="loginPass" autocomplete="current-password"></div>
@@ -299,7 +301,7 @@ if(skip){s.remove();return;}var done=false;function end(){if(done)return;done=tr
     <button class="tb-btn" id="bellBtn" type="button" title="هشدارها" aria-label="alerts">🔔<span class="tb-badge" id="bellBadge"></span></button>
     <button class="tb-btn" id="toolsBtn" type="button" title="مدیریت" aria-label="admin" style="display:none">⚙</button>
     <button class="tb-btn" id="langBtn" type="button">EN</button>
-    <button class="tb-btn" id="themeBtn" type="button">🌓</button>
+    <button class="tb-btn pal-btn" id="themeBtn" type="button"><span class="pal-dot"></span></button>
     <button class="tb-btn logout" id="logoutBtn" type="button" data-i18n="logout">خروج</button>
   </header>
   <div class="body-row">
@@ -339,13 +341,13 @@ function modeLabel(m){ return lang === 'en' ? m.en : m.fa; }
 
 function broadcast(){
   document.querySelectorAll('iframe').forEach(f => {
-    try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme() }, '*'); } catch(e){}
+    try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: 'dark', rostampourPalette: window.SwroTheme.get() }, '*'); } catch(e){}
   });
 }
-function currentTheme(){ return document.body.classList.contains('dark-theme') ? 'dark' : 'light'; }
-function setTheme(mode){
-  document.body.classList.toggle('dark-theme', mode === 'dark');
-  try { localStorage.setItem('rostampour-theme', mode); } catch(e){}
+function currentTheme(){ return 'dark'; }   // light theme removed: always dark, 3 colour palettes
+function setPalette(id){
+  id = window.SwroTheme.apply(id, true);
+  document.body.classList.add('dark-theme');
   broadcast();
 }
 function setLang(l){
@@ -361,9 +363,7 @@ function setLang(l){
   broadcast();
   try { if (window.ShellTools) window.ShellTools.onLang(); } catch(e){}
 }
-(function initPrefs(){
-  try { if (localStorage.getItem('rostampour-theme') === 'dark') document.body.classList.add('dark-theme'); } catch(e){}
-})();
+(function initPrefs(){ document.body.classList.add('dark-theme'); window.SwroTheme.apply(window.SwroTheme.get(), false); })();
 
 /* ---------------- rail & frames ---------------- */
 const loaded = {};
@@ -404,7 +404,7 @@ function activateMode(id){
     f.src = m.src; f.title = id;
     f.onload = () => {
       const l = document.getElementById('loading-' + id); if (l) l.remove();
-      try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: currentTheme() }, '*'); } catch(e){}
+      try { f.contentWindow.postMessage({ rostampourLang: lang, rostampourTheme: 'dark', rostampourPalette: window.SwroTheme.get() }, '*'); } catch(e){}
     };
     wrap.appendChild(f);
   }
@@ -448,17 +448,15 @@ window.addEventListener('message', ev => {
   const d = ev.data || {};
   if (d.rostampourSync) { syncState[d.rostampourSync.src || '?'] = d.rostampourSync.count != null ? d.rostampourSync.count : (d.rostampourSync.pending ? 1 : 0); refreshSyncChip(); }
   if (d.rostampourReady) { sendNav(d.rostampourReady); }
-  if (d.rostampourTheme === 'light' || d.rostampourTheme === 'dark') {
-    document.body.classList.toggle('dark-theme', d.rostampourTheme === 'dark');
-    broadcast();
-  }
+  if (d.rostampourTheme) { document.body.classList.add('dark-theme'); broadcast(); }
   if (d.rostampourLang === 'fa' || d.rostampourLang === 'en') {
     if (d.rostampourLang !== lang) setLang(d.rostampourLang);
   }
 });
 
 /* ---------------- events ---------------- */
-function toggleTheme(){ setTheme(currentTheme() === 'dark' ? 'light' : 'dark'); }
+function toggleTheme(){ setPalette(window.SwroTheme.next()); toastPal(); }
+function toastPal(){ try { var t = document.createElement('div'); t.textContent = (lang === 'fa' ? 'تم: ' : 'Theme: ') + window.SwroTheme.name(window.SwroTheme.get()); t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--panel);color:var(--text);border:1px solid var(--gold);padding:9px 20px;border-radius:20px;font-weight:700;z-index:99999;font-size:13px'; document.body.appendChild(t); setTimeout(function(){ t.remove(); }, 1500); } catch(e){} }
 function toggleLang(){ setLang(lang === 'fa' ? 'en' : 'fa'); }
 document.getElementById('themeBtn').addEventListener('click', toggleTheme);
 document.getElementById('loginTheme').addEventListener('click', toggleTheme);

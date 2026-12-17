@@ -299,9 +299,12 @@ export function startPlant(spec) {
   }
 
   /* ---------------- chart helpers ---------------- */
-  const dark = () => document.body.classList.contains('dark-theme');
-  const axisC = () => dark() ? '#8db3c2' : '#52708a', gridC = () => dark() ? 'rgba(255,255,255,0.07)' : 'rgba(10,50,65,0.08)';
-  const PAL = ['#1565c0', '#00a896', '#ff7a59', '#f5a524', '#7c5cff', '#1f9d76', '#d43439', '#00b8d9'];
+  const dark = () => true;   // light theme removed
+  const cssv = (n, d) => { try { return getComputedStyle(document.body).getPropertyValue(n).trim() || d; } catch (e) { return d; } };
+  const axisC = () => cssv('--text-muted', '#9db3d8'), gridC = () => 'rgba(255,255,255,0.07)';
+  const PAL = [];
+  const syncPal = () => { PAL.splice(0, PAL.length, cssv('--accent', '#4fae88'), cssv('--gold', '#c9a45c'), cssv('--coral', '#e9a07c'), '#f2b04a', '#9b87ff', '#3fcf9b', '#ff6f73', '#58c4dd'); };
+  syncPal();
   function chartCfg(type, labels, sets, o) {
     o = o || {};
     return { type, data: { labels, datasets: sets }, options: Object.assign({ responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -2003,11 +2006,11 @@ export function startPlant(spec) {
   /* =====================================================================
      boot: auth gate, language/theme sync
      ===================================================================== */
-  function applyTheme(m) { document.body.classList.toggle('dark-theme', m === 'dark'); }
-  try { if (localStorage.getItem('rostampour-theme') === 'dark') applyTheme('dark'); } catch (e) { }
+  function applyTheme(m) { document.body.classList.add('dark-theme'); syncPal(); }
+  applyTheme('dark');
   window.addEventListener('message', (ev) => {
     const d = ev.data || {};
-    if (d.rostampourTheme) { applyTheme(d.rostampourTheme); try { localStorage.setItem('rostampour-theme', d.rostampourTheme); } catch (e) { } if (S.ready) renderCurrent(); }
+    if (d.rostampourTheme || d.rostampourPalette) { applyTheme('dark'); if (S.ready) renderCurrent(); }
     if (d.rostampourNav) applyNav(d.rostampourNav);
     if (d.rostampourLang) { try { localStorage.setItem('rostampour-lang', d.rostampourLang); } catch (e) { } if (d.rostampourLang !== shownLang) { if (S.ready) { shell(); renderCurrent(); } else noAuth(); } }
   });

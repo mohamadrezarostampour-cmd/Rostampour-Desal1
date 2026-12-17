@@ -1,7 +1,7 @@
-const CACHE_NAME = 'rostampour-swro-nv-v56';
+const CACHE_NAME = 'rostampour-swro-nv-v57';
 const ASSETS = [
   './','./index.html','./desal.html',
-  './module.css','./aurora.css','./role.js','./shell-tools.js','./plant-specs.js','./report-kit.js','./plant-core.js', './swro-spec.js','./swro-pfd.js','./swro-health.js','./swro-qr.js','./swro-search.js','./swro-passport.js','./swro-client.js','./i18n-en.js','./vendor-docx.js',
+  './module.css','./aurora.css','./themes.css','./themes.js','./role.js','./shell-tools.js','./plant-specs.js','./report-kit.js','./plant-core.js', './swro-spec.js','./swro-pfd.js','./swro-health.js','./swro-qr.js','./swro-search.js','./swro-passport.js','./swro-client.js','./i18n-en.js','./vendor-docx.js',
   './manifest.json','./icon-192.png','./icon-512.png','./favicon-32.png','./apple-touch-icon.png','./report-logo.png','./banner-logo.png'
 ];
 
