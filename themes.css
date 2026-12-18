@@ -57,3 +57,13 @@ body.dark-theme{
 .pal-btn{display:inline-flex;align-items:center;gap:6px;}
 .pal-dot{display:inline-block;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--gold);background:linear-gradient(135deg,var(--accent) 0 55%,var(--bg-elev) 55%);}
 .notice a{color:var(--gold)!important;font-weight:700}
+
+/* ---- design review fixes (v57b): contrast ≥4.5, min text 12px, touch targets ≥40px ---- */
+html[data-palette="forest"] body.dark-theme{--text-dim:#93ad9f}
+html[data-palette="sapphire"] body.dark-theme{--text-dim:#8fa7cc}
+html[data-palette="terracotta"] body.dark-theme{--text-dim:#b39a8d}
+small,.kpi-sub,.login-foot-note,.user-chip{font-size:12px!important;color:var(--text-muted)!important;opacity:1!important}
+.tb-btn,.menu-btn,#loginLang,#loginTheme,.btn{min-height:40px!important;min-width:40px!important}
+.notice a{display:inline-block;padding:6px 4px}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
